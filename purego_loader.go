@@ -18,8 +18,8 @@ import (
 const (
 	zvecLibraryPathEnv = "ZVEC_LIBRARY_PATH"
 	puregoABIMajor     = 0
-	puregoABIMinor     = 8
-	puregoMinABIPatch  = 1
+	puregoABIMinor     = 9
+	puregoMinABIPatch  = 0
 )
 
 var (

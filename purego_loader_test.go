@@ -88,13 +88,14 @@ func TestValidatePuregoVersion(t *testing.T) {
 		major, minor, patch int32
 		wantErr             bool
 	}{
-		{name: "minimum", major: 0, minor: 8, patch: 1},
-		// 0.8.0 predates zvec_collection_group_by_query and the PQ quantizer
-		// symbols, so purego must refuse it rather than fail on a missing symbol.
-		{name: "older patch", major: 0, minor: 8, patch: 0, wantErr: true},
-		{name: "newer patch", major: 0, minor: 8, patch: 9},
-		{name: "older minor", major: 0, minor: 7, patch: 9, wantErr: true},
-		{name: "different pre-v1 minor", major: 0, minor: 9, patch: 0, wantErr: true},
+		{name: "minimum", major: 0, minor: 9, patch: 0},
+		{name: "newer patch", major: 0, minor: 9, patch: 1},
+		// The gate is exact-minor: a pre-v1 library on either side of 0.9 is
+		// refused with a clear message instead of loaded on trust. zvec v0.9.0
+		// added and removed no symbol, so 0.8.x would in fact still work, but
+		// this release is built and shipped against the v0.9.0 prebuilts.
+		{name: "older minor", major: 0, minor: 8, patch: 9, wantErr: true},
+		{name: "newer minor", major: 0, minor: 10, patch: 0, wantErr: true},
 		{name: "different major", major: 1, minor: 0, patch: 0, wantErr: true},
 	}
 
