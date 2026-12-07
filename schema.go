@@ -19,10 +19,11 @@ type IndexParams struct {
 
 // PqQuantizerParams configures IVF product quantization.
 //
-// PQ supports FP32 IVF fields with the L2, IP or COSINE metrics. NumBits must
-// be 4 or 8; FastScan requires NumBits == 4 and a vector dimension divisible by
-// NumChunk. EnableRotate selects learned OPQ, in which case OpqIter and
-// OpqPQIter must be positive.
+// PQ supports FP32 IVF fields with the L2, IP or COSINE metrics. NumChunk must
+// be positive and must not exceed the vector dimension, and NumBits must be 4
+// or 8. PQ4 requires the dimension to be divisible by NumChunk, and FastScan
+// requires PQ4. EnableRotate selects learned OPQ. OpqIter and OpqPQIter must be
+// positive whether or not EnableRotate is set.
 //
 // Available since zvec v0.8.1 (c_api: zvec_pq_quantizer_params_t).
 type PqQuantizerParams struct {
@@ -50,8 +51,8 @@ func DefaultPqQuantizerParams() PqQuantizerParams {
 }
 
 // NewPQ4QuantizerParams returns PQ parameters with four bits per chunk code
-// word, the compact end of the accuracy/memory trade-off. FastScan requires
-// this width, and the vector dimension must be divisible by numChunk.
+// word, the compact end of the accuracy/memory trade-off. PQ4 requires the
+// vector dimension to be divisible by numChunk, and FastScan requires PQ4.
 //
 // Available since zvec v0.8.1.
 func NewPQ4QuantizerParams(numChunk int) PqQuantizerParams {
@@ -177,7 +178,9 @@ func NewIVFPQIndexParams(metric MetricType, nList, nIters int, useSoar bool, pq 
 	return params, nil
 }
 
-// NewDiskANNIndexParams creates DiskANN index parameters with the specified metric type.
+// NewDiskANNIndexParams creates DiskANN index parameters with the specified
+// metric type. pqChunkNum is the PQ chunk count; 0 lets the builder derive the
+// count from the vector dimension rather than disabling product quantization.
 func NewDiskANNIndexParams(metric MetricType, maxDegree, listSize, pqChunkNum int) (*IndexParams, error) {
 	params := NewIndexParams(IndexTypeDiskANN)
 	if params == nil {
@@ -194,7 +197,15 @@ func NewDiskANNIndexParams(metric MetricType, maxDegree, listSize, pqChunkNum in
 	return params, nil
 }
 
-// NewFTSIndexParams creates FTS index parameters with the specified tokenizer and filters.
+// NewFTSIndexParams creates FTS index parameters with the specified tokenizer
+// and filters.
+//
+// tokenizerName is one of "standard", "ngram", "jieba" or "whitespace". filters
+// accepts "code", "lowercase", "ascii_folding" and "stemmer". "code", added in
+// zvec v0.9.0, emits whole identifiers such as getHTTP_response alongside their
+// camelCase, acronym and snake_case subwords, and must precede "lowercase"
+// because that is where the case boundaries are. extraParams is "" or a JSON
+// object holding the keys the selected tokenizer and filters accept.
 func NewFTSIndexParams(tokenizerName string, filters []string, extraParams string) (*IndexParams, error) {
 	params := NewIndexParams(IndexTypeFTS)
 	if params == nil {
@@ -307,7 +318,8 @@ func (p *IndexParams) GetHNSWEfConstruction() int {
 	return int(C.zvec_index_params_get_hnsw_ef_construction(p.handle))
 }
 
-// SetDiskANNParams sets DiskANN specific parameters.
+// SetDiskANNParams sets DiskANN specific parameters. A pqChunkNum of 0 selects
+// the chunk count automatically; it does not disable product quantization.
 func (p *IndexParams) SetDiskANNParams(maxDegree, listSize, pqChunkNum int) error {
 	defer lockErrorThread()()
 	return toError(C.zvec_index_params_set_diskann_params(p.handle, C.int(maxDegree), C.int(listSize), C.int(pqChunkNum)))
@@ -335,6 +347,7 @@ func (p *IndexParams) SetIVFParams(nList, nIters int, useSoar bool) error {
 }
 
 // SetIVFRaBitQParams sets IVF RaBitQ specific parameters.
+// totalBits is 1-9; 0 selects the engine default of 7.
 // A sampleCount of 0 means all vectors are used for training.
 //
 // Available since zvec v0.7.0 (c_api: zvec_index_params_set_ivf_rabitq_params).
@@ -379,7 +392,9 @@ func (p *IndexParams) SetInvertParams(enableRangeOpt, enableWildcard bool) error
 	return toError(C.zvec_index_params_set_invert_params(p.handle, C.bool(enableRangeOpt), C.bool(enableWildcard)))
 }
 
-// SetFTSParams sets FTS index specific parameters.
+// SetFTSParams sets FTS index specific parameters. An empty tokenizerName or
+// extraParams keeps the current value; NewFTSIndexParams lists the accepted
+// tokenizer and filter names.
 func (p *IndexParams) SetFTSParams(tokenizerName string, filters []string, extraParams string) error {
 	var cTokenizer *C.char
 	if tokenizerName != "" {

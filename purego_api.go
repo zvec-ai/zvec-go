@@ -578,10 +578,11 @@ type IndexParams struct {
 
 // PqQuantizerParams configures IVF product quantization.
 //
-// PQ supports FP32 IVF fields with the L2, IP or COSINE metrics. NumBits must
-// be 4 or 8; FastScan requires NumBits == 4 and a vector dimension divisible by
-// NumChunk. EnableRotate selects learned OPQ, in which case OpqIter and
-// OpqPQIter must be positive.
+// PQ supports FP32 IVF fields with the L2, IP or COSINE metrics. NumChunk must
+// be positive and must not exceed the vector dimension, and NumBits must be 4
+// or 8. PQ4 requires the dimension to be divisible by NumChunk, and FastScan
+// requires PQ4. EnableRotate selects learned OPQ. OpqIter and OpqPQIter must be
+// positive whether or not EnableRotate is set.
 //
 // Available since zvec v0.8.1 (c_api: zvec_pq_quantizer_params_t).
 type PqQuantizerParams struct {
@@ -609,8 +610,8 @@ func DefaultPqQuantizerParams() PqQuantizerParams {
 }
 
 // NewPQ4QuantizerParams returns PQ parameters with four bits per chunk code
-// word, the compact end of the accuracy/memory trade-off. FastScan requires
-// this width, and the vector dimension must be divisible by numChunk.
+// word, the compact end of the accuracy/memory trade-off. PQ4 requires the
+// vector dimension to be divisible by numChunk, and FastScan requires PQ4.
 //
 // Available since zvec v0.8.1.
 func NewPQ4QuantizerParams(numChunk int) PqQuantizerParams {
@@ -969,6 +970,7 @@ func (p *IndexParams) SetIVFParams(nList, nIters int, useSoar bool) error {
 }
 
 // SetIVFRaBitQParams sets IVF RaBitQ specific parameters.
+// totalBits is 1-9; 0 selects the engine default of 7.
 // A sampleCount of 0 means all vectors are used for training.
 //
 // Available since zvec v0.7.0 (c_api: zvec_index_params_set_ivf_rabitq_params).
