@@ -64,11 +64,11 @@ cd zvec-go
 
 # 2. 下载当前平台的预编译库
 #    （从 GitHub Releases 下载，解压到 lib/ 目录）
-go run ./cmd/download-libs -version v0.8.1
+go run ./cmd/download-libs -version v0.9.0
 
 # 在您的项目中使用 replace 指令
 # 在您项目的 go.mod 中：
-#   require github.com/zvec-ai/zvec-go v0.8.1
+#   require github.com/zvec-ai/zvec-go v0.9.0
 #   replace github.com/zvec-ai/zvec-go => /path/to/zvec-go
 
 # 3a. 使用 cgo 构建（启用 cgo 时的默认方式）
@@ -85,7 +85,7 @@ CGO_ENABLED=0 go build .
 go get github.com/zvec-ai/zvec-go
 
 # 2. 手动从 GitHub Releases 下载预编译库：
-#    https://github.com/zvec-ai/zvec-go/releases/download/v0.8.1/zvec-libs-darwin-arm64.tar.gz
+#    https://github.com/zvec-ai/zvec-go/releases/download/v0.9.0/zvec-libs-darwin-arm64.tar.gz
 #    解压到您项目的 lib/ 目录
 
 # 3. 使用 cgo 构建
@@ -331,6 +331,13 @@ func main() {
 `jieba_dict_dir` 参数或 `ZVEC_JIEBA_DICT_DIR` 环境变量；优先级为：字段级
 参数 > 环境变量 > 内嵌默认词典。
 
+`NewFTSIndexParams` 接受分词器名称（`standard`、`ngram`、`jieba` 或
+`whitespace`）以及一组 token filter 名称：`code`、`lowercase`、`ascii_folding`
+和 `stemmer`。其中 `code` 由 zvec v0.9.0 新增，会按组成部分索引源码标识符，
+因此 `getHTTP_response` 同样能命中 `http`、`get` 和 `response`；它必须排在
+`lowercase` 之前，因为后者会抹掉它所依赖的大小写边界。使用 `code` 的字段目前
+会在 `SetQueryString` 中拒绝短语表达式——普通词项和 `SetMatchString` 不受影响。
+
 ### 多路查询与重排序
 
 | API | 说明 |
@@ -414,7 +421,7 @@ go run main.go
 ./scripts/sync-zvec.sh
 
 # 更新到指定的标签版本
-./scripts/sync-zvec.sh v0.8.1
+./scripts/sync-zvec.sh v0.9.0
 ```
 
 同时配置了 [Dependabot](https://docs.github.com/en/code-security/dependabot)，当 zvec submodule 有新的提交时会自动创建 PR。
