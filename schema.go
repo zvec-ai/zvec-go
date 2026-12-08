@@ -17,6 +17,62 @@ type IndexParams struct {
 	handle *C.zvec_index_params_t
 }
 
+// PqQuantizerParams configures IVF product quantization.
+//
+// PQ supports FP32 IVF fields with the L2, IP or COSINE metrics. NumChunk must
+// be positive and must not exceed the vector dimension, and NumBits must be 4
+// or 8. PQ4 requires the dimension to be divisible by NumChunk, and FastScan
+// requires PQ4. EnableRotate selects learned OPQ. OpqIter and OpqPQIter must be
+// positive whether or not EnableRotate is set.
+//
+// Available since zvec v0.8.1 (c_api: zvec_pq_quantizer_params_t).
+type PqQuantizerParams struct {
+	NumChunk     int
+	NumBits      int
+	EnableRotate bool
+	FastScan     bool
+	OpqIter      uint32
+	OpqPQIter    uint32
+}
+
+// DefaultPqQuantizerParams returns the engine defaults for IVF product
+// quantization, mirroring ZVEC_PQ_QUANTIZER_PARAMS_DEFAULT.
+//
+// Available since zvec v0.8.1.
+func DefaultPqQuantizerParams() PqQuantizerParams {
+	return PqQuantizerParams{
+		NumChunk:     8,
+		NumBits:      8,
+		EnableRotate: false,
+		FastScan:     false,
+		OpqIter:      5,
+		OpqPQIter:    4,
+	}
+}
+
+// NewPQ4QuantizerParams returns PQ parameters with four bits per chunk code
+// word, the compact end of the accuracy/memory trade-off. PQ4 requires the
+// vector dimension to be divisible by numChunk, and FastScan requires PQ4.
+//
+// Available since zvec v0.8.1.
+func NewPQ4QuantizerParams(numChunk int) PqQuantizerParams {
+	pq := DefaultPqQuantizerParams()
+	pq.NumChunk = numChunk
+	pq.NumBits = 4
+	return pq
+}
+
+// NewPQ8QuantizerParams returns PQ parameters with eight bits per chunk code
+// word, the accurate end of the accuracy/memory trade-off.
+//
+// Available since zvec v0.8.1.
+func NewPQ8QuantizerParams(numChunk int) PqQuantizerParams {
+	pq := DefaultPqQuantizerParams()
+	pq.NumChunk = numChunk
+	pq.NumBits = 8
+	return pq
+}
+
 // NewIndexParams creates index parameters with the specified index type.
 func NewIndexParams(indexType IndexType) *IndexParams {
 	handle := C.zvec_index_params_create(C.zvec_index_type_t(indexType))
@@ -106,7 +162,25 @@ func NewIVFRaBitQIndexParams(metric MetricType, nlist, totalBits, sampleCount in
 	return params, nil
 }
 
-// NewDiskANNIndexParams creates DiskANN index parameters with the specified metric type.
+// NewIVFPQIndexParams creates IVF index parameters quantized with product
+// quantization: the metric type, the IVF parameters and the PQ configuration.
+//
+// Available since zvec v0.8.1 (c_api: zvec_index_params_set_quantizer_pq).
+func NewIVFPQIndexParams(metric MetricType, nList, nIters int, useSoar bool, pq PqQuantizerParams) (*IndexParams, error) {
+	params, err := NewIVFIndexParams(metric, nList, nIters, useSoar)
+	if err != nil {
+		return nil, err
+	}
+	if err := params.SetQuantizerPQ(pq); err != nil {
+		params.Destroy()
+		return nil, err
+	}
+	return params, nil
+}
+
+// NewDiskANNIndexParams creates DiskANN index parameters with the specified
+// metric type. pqChunkNum is the PQ chunk count; 0 lets the builder derive the
+// count from the vector dimension rather than disabling product quantization.
 func NewDiskANNIndexParams(metric MetricType, maxDegree, listSize, pqChunkNum int) (*IndexParams, error) {
 	params := NewIndexParams(IndexTypeDiskANN)
 	if params == nil {
@@ -123,7 +197,15 @@ func NewDiskANNIndexParams(metric MetricType, maxDegree, listSize, pqChunkNum in
 	return params, nil
 }
 
-// NewFTSIndexParams creates FTS index parameters with the specified tokenizer and filters.
+// NewFTSIndexParams creates FTS index parameters with the specified tokenizer
+// and filters.
+//
+// tokenizerName is one of "standard", "ngram", "jieba" or "whitespace". filters
+// accepts "code", "lowercase", "ascii_folding" and "stemmer". "code", added in
+// zvec v0.9.0, emits whole identifiers such as getHTTP_response alongside their
+// camelCase, acronym and snake_case subwords, and must precede "lowercase"
+// because that is where the case boundaries are. extraParams is "" or a JSON
+// object holding the keys the selected tokenizer and filters accept.
 func NewFTSIndexParams(tokenizerName string, filters []string, extraParams string) (*IndexParams, error) {
 	params := NewIndexParams(IndexTypeFTS)
 	if params == nil {
@@ -171,6 +253,55 @@ func (p *IndexParams) GetQuantizeType() QuantizeType {
 	return QuantizeType(C.zvec_index_params_get_quantize_type(p.handle))
 }
 
+// SetQuantizerPQ sets the IVF product-quantization configuration and switches
+// the quantize type to QuantizeTypePQ. The C setter copies the values but leaves
+// the quantize type alone, and PQ settings stored on an index that does not
+// quantize with PQ are ignored silently, so the type is set here.
+//
+// Only IVF index params accept this option — NewIVFPQIndexParams is the
+// shorthand — so every other index type returns InvalidArgument. HNSW can still
+// quantize with PQ, but only with the engine defaults: use NewHNSWIndexParams
+// followed by SetQuantizeType(QuantizeTypePQ).
+//
+// Available since zvec v0.8.1 (c_api: zvec_index_params_set_quantizer_pq).
+func (p *IndexParams) SetQuantizerPQ(pq PqQuantizerParams) error {
+	cPq := C.zvec_pq_quantizer_params_t{
+		num_chunk:     C.int(pq.NumChunk),
+		num_bits:      C.int(pq.NumBits),
+		enable_rotate: C.bool(pq.EnableRotate),
+		fast_scan:     C.bool(pq.FastScan),
+		opq_iter:      C.uint32_t(pq.OpqIter),
+		opq_pq_iter:   C.uint32_t(pq.OpqPQIter),
+	}
+	defer lockErrorThread()()
+	if err := toError(C.zvec_index_params_set_quantizer_pq(p.handle, &cPq)); err != nil {
+		return err
+	}
+	return p.SetQuantizeType(QuantizeTypePQ)
+}
+
+// GetQuantizerPQ returns the IVF product-quantization configuration.
+//
+// Non-IVF params return InvalidArgument; the value is meaningful once
+// SetQuantizerPQ has selected QuantizeTypePQ.
+//
+// Available since zvec v0.8.1 (c_api: zvec_index_params_get_quantizer_pq).
+func (p *IndexParams) GetQuantizerPQ() (PqQuantizerParams, error) {
+	var cPq C.zvec_pq_quantizer_params_t
+	defer lockErrorThread()()
+	if err := toError(C.zvec_index_params_get_quantizer_pq(p.handle, &cPq)); err != nil {
+		return PqQuantizerParams{}, err
+	}
+	return PqQuantizerParams{
+		NumChunk:     int(cPq.num_chunk),
+		NumBits:      int(cPq.num_bits),
+		EnableRotate: bool(cPq.enable_rotate),
+		FastScan:     bool(cPq.fast_scan),
+		OpqIter:      uint32(cPq.opq_iter),
+		OpqPQIter:    uint32(cPq.opq_pq_iter),
+	}, nil
+}
+
 // SetHNSWParams sets HNSW specific parameters.
 func (p *IndexParams) SetHNSWParams(m, efConstruction int) error {
 	defer lockErrorThread()()
@@ -187,7 +318,8 @@ func (p *IndexParams) GetHNSWEfConstruction() int {
 	return int(C.zvec_index_params_get_hnsw_ef_construction(p.handle))
 }
 
-// SetDiskANNParams sets DiskANN specific parameters.
+// SetDiskANNParams sets DiskANN specific parameters. A pqChunkNum of 0 selects
+// the chunk count automatically; it does not disable product quantization.
 func (p *IndexParams) SetDiskANNParams(maxDegree, listSize, pqChunkNum int) error {
 	defer lockErrorThread()()
 	return toError(C.zvec_index_params_set_diskann_params(p.handle, C.int(maxDegree), C.int(listSize), C.int(pqChunkNum)))
@@ -215,6 +347,7 @@ func (p *IndexParams) SetIVFParams(nList, nIters int, useSoar bool) error {
 }
 
 // SetIVFRaBitQParams sets IVF RaBitQ specific parameters.
+// totalBits is 1-9; 0 selects the engine default of 7.
 // A sampleCount of 0 means all vectors are used for training.
 //
 // Available since zvec v0.7.0 (c_api: zvec_index_params_set_ivf_rabitq_params).
@@ -259,7 +392,9 @@ func (p *IndexParams) SetInvertParams(enableRangeOpt, enableWildcard bool) error
 	return toError(C.zvec_index_params_set_invert_params(p.handle, C.bool(enableRangeOpt), C.bool(enableWildcard)))
 }
 
-// SetFTSParams sets FTS index specific parameters.
+// SetFTSParams sets FTS index specific parameters. An empty tokenizerName or
+// extraParams keeps the current value; NewFTSIndexParams lists the accepted
+// tokenizer and filter names.
 func (p *IndexParams) SetFTSParams(tokenizerName string, filters []string, extraParams string) error {
 	var cTokenizer *C.char
 	if tokenizerName != "" {
