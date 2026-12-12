@@ -59,6 +59,23 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      # The PR's native fork carries the pinned commit but not upstream's tags.
+      # Fetch the official tag so CMake does not fall back to ABI version 0.0.0.
+      - name: Restore and verify the native release tag
+        shell: bash
+        run: |
+          upstream=https://github.com/alibaba/zvec.git
+          tag=refs/tags/v0.9.0
+          if [[ "$(git -C zvec rev-parse --is-shallow-repository)" == true ]]; then
+            git -C zvec fetch --unshallow --no-tags origin
+          fi
+          git -C zvec fetch --no-tags "$upstream" "$tag:$tag"
+          release_commit=$(git -C zvec rev-parse "${tag}^{commit}")
+          test "$release_commit" = af852205742305ed2500ecd6c4ed9d1c1c3797cb
+          git -C zvec merge-base --is-ancestor "$release_commit" HEAD
+          description=$(git -C zvec describe --tags --match 'v*.*.*' HEAD)
+          echo "Native zvec version: $description"
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
