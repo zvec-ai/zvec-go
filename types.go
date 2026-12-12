@@ -29,6 +29,7 @@ const (
 	DataTypeVectorInt4       DataType = 25
 	DataTypeVectorInt8       DataType = 26
 	DataTypeVectorInt16      DataType = 27
+	DataTypeVectorUint8      DataType = 28
 	DataTypeSparseVectorFP16 DataType = 30
 	DataTypeSparseVectorFP32 DataType = 31
 	DataTypeArrayBinary      DataType = 40
@@ -102,6 +103,7 @@ const (
 	QuantizeTypeInt8      QuantizeType = 2
 	QuantizeTypeInt4      QuantizeType = 3
 	QuantizeTypeRABITQ    QuantizeType = 4
+	QuantizeTypePQ        QuantizeType = 8
 )
 
 func (q QuantizeType) String() string {
@@ -116,6 +118,8 @@ func (q QuantizeType) String() string {
 		return "Int4"
 	case QuantizeTypeRABITQ:
 		return "RABITQ"
+	case QuantizeTypePQ:
+		return "PQ"
 	default:
 		return "Unknown"
 	}

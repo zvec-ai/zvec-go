@@ -15,6 +15,10 @@ type HNSWQueryParams struct {
 }
 
 // NewHNSWQueryParams creates a new HNSW query parameters instance.
+//
+// ef is the exploration factor used during search: the engine default is 300
+// and the accepted range is 1-2048. A search rejects ef <= 0 outright, so 0 is
+// not a way to ask for the default.
 func NewHNSWQueryParams(ef int, radius float32, isLinear, isUsingRefiner bool) *HNSWQueryParams {
 	handle := C.zvec_query_params_hnsw_create(
 		C.int(ef),

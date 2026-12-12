@@ -117,6 +117,12 @@ func TestCollectionCloseIdempotent(t *testing.T) {
 	if _, err := collection.Fetch([]string{"pk"}, nil); !errors.Is(err, ErrClosed) {
 		t.Errorf("Fetch() after Close() = %v, want ErrClosed", err)
 	}
+	if _, err := collection.GroupByQuery(nil); !errors.Is(err, ErrClosed) {
+		t.Errorf("GroupByQuery() after Close() = %v, want ErrClosed", err)
+	}
+	if _, err := collection.CreateIterator(nil); !errors.Is(err, ErrClosed) {
+		t.Errorf("CreateIterator() after Close() = %v, want ErrClosed", err)
+	}
 }
 
 // TestCollectionDestroyIdempotent verifies that concurrent Destroy calls

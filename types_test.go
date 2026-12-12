@@ -26,6 +26,7 @@ func TestDataTypeConstants(t *testing.T) {
 		{"VectorInt4", DataTypeVectorInt4, 25},
 		{"VectorInt8", DataTypeVectorInt8, 26},
 		{"VectorInt16", DataTypeVectorInt16, 27},
+		{"VectorUint8", DataTypeVectorUint8, 28},
 		{"SparseVectorFP16", DataTypeSparseVectorFP16, 30},
 		{"SparseVectorFP32", DataTypeSparseVectorFP32, 31},
 		{"ArrayBinary", DataTypeArrayBinary, 40},
@@ -99,6 +100,7 @@ func TestQuantizeTypeConstants(t *testing.T) {
 		{"FP16", QuantizeTypeFP16, 1},
 		{"Int8", QuantizeTypeInt8, 2},
 		{"Int4", QuantizeTypeInt4, 3},
+		{"PQ", QuantizeTypePQ, 8},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

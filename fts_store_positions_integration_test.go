@@ -3,6 +3,7 @@
 package zvec
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -125,6 +126,11 @@ func TestFTSPhraseQueryWithPositions(t *testing.T) {
 }
 
 func TestFTSStorePositionsDisabled(t *testing.T) {
+	// Release/vendor mode can use the official native library, which predates
+	// this feature. Source CI (cgo and purego) must always exercise it.
+	if os.Getenv("VENDOR_LIBS_AVAILABLE") == "true" {
+		t.Skip("official vendor library does not include the optional position-storage patch")
+	}
 	path := filepath.Join(testTempDir(t), "collection")
 	collection := ftsPositionsCreateCollection(t, path, `{"store_positions":false}`)
 	ftsPositionsInsertSamples(t, collection)
