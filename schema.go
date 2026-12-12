@@ -206,6 +206,10 @@ func NewDiskANNIndexParams(metric MetricType, maxDegree, listSize, pqChunkNum in
 // camelCase, acronym and snake_case subwords, and must precede "lowercase"
 // because that is where the case boundaries are. extraParams is "" or a JSON
 // object holding the keys the selected tokenizer and filters accept.
+//
+// Native builds containing the optional position-storage patch may also accept
+// `{"store_positions":false}` to skip position data and reject phrase queries.
+// Unpatched release libraries ignore this flag; term and BM25 queries are unaffected.
 func NewFTSIndexParams(tokenizerName string, filters []string, extraParams string) (*IndexParams, error) {
 	params := NewIndexParams(IndexTypeFTS)
 	if params == nil {
