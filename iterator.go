@@ -88,13 +88,17 @@ type DocIterator struct {
 //
 // Available since zvec v0.7.0 (c_api: zvec_collection_create_iterator).
 func (c *Collection) CreateIterator(opts *IteratorOptions) (*DocIterator, error) {
+	h, err := c.live()
+	if err != nil {
+		return nil, err
+	}
 	var cOpts *C.zvec_iterator_options_t
 	if opts != nil {
 		cOpts = opts.handle
 	}
 	var cIter *C.zvec_doc_iterator_t
 	defer lockErrorThread()()
-	if err := toError(C.zvec_collection_create_iterator(c.handle, cOpts, &cIter)); err != nil {
+	if err := toError(C.zvec_collection_create_iterator(h, cOpts, &cIter)); err != nil {
 		return nil, err
 	}
 	return &DocIterator{handle: cIter}, nil
